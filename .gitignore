@@ -1,0 +1,40 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 가상환경 (Miniconda, venv 등)
+venv/
+env/
+.env
+.venv/
+conda-env/
+
+# 환경 변수 및 설정 파일 (보안 필수)
+.env
+.env.local
+.env.*.local
+
+# 배포 및 빌드 아티팩트
+dist/
+build/
+*.egg-info/
+
+# Docker 관련
+.docker/
+
+# 운영체제 관련 (특히 MacOS M1 Pro 환경)
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+Network Trash Folder
+Temporary Items
+.Trashes
+
+# IDE 관련 (VS Code, PyCharm 등)
+.vscode/
+.idea/
+
+# 로그 및 데이터베이스 임시 파일
+*.log

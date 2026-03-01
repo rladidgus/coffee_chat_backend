@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: coffee_chat
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app # 로컬 코드를 컨테이너에 마운트하여 코드 변경 시 자동 재시작(핫 리로드) 지원
+    env_file:
+      - .env
+    # 핫 리로드를 위해 uvicorn 명령어 덮어쓰기 (--reload 추가)
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
