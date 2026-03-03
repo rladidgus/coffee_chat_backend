@@ -133,3 +133,12 @@ create trigger on_auth_user_created
 | **채팅** | `GET` | `/chat/rooms` | 내가 참여 중인 모든 채팅방 리스트 조회 |
 | | `POST` | `/chat/rooms` | 특정 유저와의 새로운 1:1 커피챗 채팅방 생성 |
 | | `GET` | `/chat/rooms/{room_id}/messages` | 해당 채팅방의 이전 대화 기록(메시지 히스토리) 로드 |
+
+---
+
+## 5. 피드 알고리즘 테스트 (Faker 연동)
+
+알고리즘 고도화 및 화면 구성을 위해 Python `Faker` 라이브러리를 사용해 임의의 데이터를 구축합니다.
+1. **관리자 권한 회원가입**: `SUPABASE_SERVICE_ROLE_KEY`를 이용하여 Supabase `auth.users`에 가짜 유저(50명)를 직접 가입시킵니다.
+2. **프로필 동기화**: DB 트리거에 의해 생성된 `profiles` 지표를 Faker로 만든 가짜 닉네임, 기술 스택 데이터로 업데이트합니다.
+3. **더미 게시물 생성**: 생성된 가짜 유저들의 `user_id`를 외래키로 사용하여 랜덤한 게시물(200개)을 생성합니다.
