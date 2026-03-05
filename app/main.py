@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, users, posts, stories, chat
+from app.routers import oauth, users, posts, stories, chat
 
 app = FastAPI(
     title="coffee_chat API",
@@ -23,7 +23,7 @@ from app.db import models
 models.Base.metadata.create_all(bind=engine)
 
 # 라우터 등록
-app.include_router(auth.router, prefix="/oauth", tags=["인증"])
+app.include_router(oauth.router, prefix="/oauth", tags=["인증"])
 app.include_router(users.router, prefix="/users", tags=["유저"]) # /users 및 /follow
 app.include_router(posts.router, prefix="/posts", tags=["피드"])
 app.include_router(stories.router, prefix="/stories", tags=["스토리"])
