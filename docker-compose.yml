@@ -13,4 +13,5 @@ services:
     env_file:
       - .env
     # 핫 리로드를 위해 uvicorn 명령어 덮어쓰기 (--reload 추가)
+    # 로컬 실행 : uvicorn app.main:app --reload 
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload

@@ -37,7 +37,7 @@ class Review(Base):
     __tablename__ = "reviews"
 
     review_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    target_id = Column(UUID(as_uuid=True), ForeignKey("profiles.user_id", ondelete="CASCADE"))
+    user_id = Column(UUID(as_uuid=True), ForeignKey("profiles.user_id", ondelete="CASCADE"))
     reviewer_id = Column(UUID(as_uuid=True), ForeignKey("profiles.user_id", ondelete="CASCADE"))
     rating = Column(Integer)
     comment = Column(Text)

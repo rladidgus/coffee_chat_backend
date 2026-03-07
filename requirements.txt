@@ -9,3 +9,5 @@ sqlalchemy
 psycopg2-binary
 faker
 pytz
+openai
+dotenv

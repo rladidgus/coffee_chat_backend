@@ -5,6 +5,8 @@ from faker import Faker
 from dotenv import load_dotenv
 from supabase import create_client, Client
 
+# 가짜 유저 데이터 생성 및 DB에 저장
+
 # .env 불러오기
 load_dotenv()
 

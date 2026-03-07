@@ -87,9 +87,24 @@ async def sync_github_profile(
     }
 
 @router.get("/{user_id}/profile")
-def get_user_profile(user_id: str):
+def get_user_profile(
+    user_id: str,
+    db: Session = Depends(get_db)
+):
     """특정 유저의 상세 프로필 및 리뷰 목록 조회"""
-    return {"user_id": user_id, "profile": {}}
+    # 1. 프로필 정보 가져오기
+    profile = db.query(Profile).filter(Profile.user_id == user_id).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="해당 유저의 프로필을 찾을 수 없습니다.")
+        
+    # 2. 해당 유저가 받은 리뷰 목록 가져오기
+    reviews = db.query(Review).filter(Review.user_id == user_id).order_by(Review.created_at.desc()).all()
+    
+    return {
+        "user_id": user_id,
+        "profile": profile,
+        "reviews": reviews
+    }
 
 @router.post("/{user_id}/follow")
 def toggle_follow(
@@ -125,7 +140,7 @@ def create_review(
 ):
     """커피챗 완료 후 상대방에 대한 만족도 리뷰 작성"""
     new_review = Review(
-        target_id=user_id,
+        user_id=user_id,
         reviewer_id=user_uuid,
         rating=review.rating,
         comment=review.comment

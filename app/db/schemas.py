@@ -37,7 +37,7 @@ class ReviewCreate(ReviewBase):
 
 class ReviewResponse(ReviewBase):
     review_id: UUID
-    target_id: UUID
+    user_id: UUID
     reviewer_id: UUID
     created_at: Optional[datetime] = None
 
@@ -93,6 +93,34 @@ class StoryResponse(StoryBase):
 class FollowResponse(BaseModel):
     follower_id: UUID
     following_id: UUID
+    created_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+# -----------------
+# 6. ChatRoom (채팅방)
+# -----------------
+class ChatRoomCreate(BaseModel):
+    participant_id: UUID
+
+class ChatRoomResponse(BaseModel):
+    room_id: UUID
+    creator_id: UUID
+    participant_id: UUID
+    created_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+# -----------------
+# 7. ChatMessage (채팅 메시지)
+# -----------------
+class ChatMessageResponse(BaseModel):
+    message_id: UUID
+    room_id: UUID
+    sender_id: UUID
+    content: str
     created_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
