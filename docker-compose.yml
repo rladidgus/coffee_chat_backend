@@ -12,6 +12,19 @@ services:
       - .:/app # 로컬 코드를 컨테이너에 마운트하여 코드 변경 시 자동 재시작(핫 리로드) 지원
     env_file:
       - .env
+    depends_on:
+      - ollama
     # 핫 리로드를 위해 uvicorn 명령어 덮어쓰기 (--reload 추가)
-    # 로컬 실행 : uvicorn app.main:app --reload 
+    # 로컬 실행 : uvicorn app.main:app --reload
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+volumes:
+  ollama_data:

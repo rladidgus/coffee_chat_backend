@@ -102,7 +102,7 @@ class FollowResponse(BaseModel):
 # 6. ChatRoom (채팅방)
 # -----------------
 class ChatRoomCreate(BaseModel):
-    participant_id: UUID
+    user_id: UUID
 
 class ChatRoomResponse(BaseModel):
     room_id: UUID

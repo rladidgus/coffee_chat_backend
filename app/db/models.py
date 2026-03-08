@@ -17,6 +17,8 @@ class Profile(Base):
     github_id = Column(String)
     tech_stack = Column(JSONB)  # 전체 기술 언어 비중 저장
     main_lang = Column(String)  # 가장 많이 사용한 언어
+    ai_summary = Column(JSONB)  # AI 분석 결과 캐시
+    ai_analyzed_at = Column(DateTime(timezone=True))  # 마지막 AI 분석 시각 (24시간 캐싱)
     last_active_at = Column(DateTime(timezone=True), server_default=func.now()) # 최근 접속(활동) 시간
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

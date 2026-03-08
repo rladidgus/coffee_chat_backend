@@ -47,7 +47,7 @@ if not GITHUB_TOKEN:
     print("[WARNING] GITHUB_TOKEN 없음 → 시간당 60회 제한.")
 
 # 수집할 총 유저 수
-TARGET_COUNT = 100
+TARGET_COUNT = 800
 
 # 언어별 주요 의존성 파일 (우선순위 순)
 DEP_FILES: dict[str, list[str]] = {
@@ -376,39 +376,41 @@ async def main() -> None:
     async with httpx.AsyncClient(timeout=30) as client:
         await show_rate_limit(client)
 
-    # 1. 유저명 수집 (쿼리당 약 20명씩, 합쳐서 TARGET_COUNT명)
-    print(f"[1/2] 유저 목록 수집 (목표: {TARGET_COUNT}명)...")
-    usernames: set[str] = set()
-    per_query = max(TARGET_COUNT // len(SEARCH_QUERIES) + 5, 20)
-
-    async with httpx.AsyncClient(timeout=30) as client:
-        for query in SEARCH_QUERIES:
-            if len(usernames) >= TARGET_COUNT * 1.5:
-                break
-            print(f"  쿼리: {query}")
-            users = await search_users(client, query, count=per_query)
-            usernames.update(users)
-            print(f"  누적 유저: {len(usernames)}명")
-
-    targets = list(usernames)[:TARGET_COUNT]
-    print(f"\n[2/2] {len(targets)}명 데이터 수집 시작 (README + 의존성 포함)...")
-
-    # 기존 데이터 로드 (있으면 이어서 추가)
+    # 1. 기존 데이터 로드
     if OUTPUT_PATH.exists():
         with open(OUTPUT_PATH) as f:
             collected: list[dict] = json.load(f)
-        existing_usernames = {d["github_username"] for d in collected}
-        print(f"  기존 데이터 {len(collected)}개 로드. 중복 유저는 스킵합니다.")
+        existing_usernames: set[str] = {d["github_username"] for d in collected}
+        print(f"기존 데이터 {len(collected)}개 로드.")
     else:
         collected = []
-        existing_usernames: set[str] = set()
+        existing_usernames = set()
+
+    # 2. 새 유저만 TARGET_COUNT명 채울 때까지 검색
+    need = TARGET_COUNT - len(collected)
+    if need <= 0:
+        print(f"이미 {len(collected)}개 수집 완료. 추가 수집 불필요.")
+        return
+
+    print(f"[1/2] 새 유저 {need}명 검색 중...")
+    new_usernames: set[str] = set()
+    per_query = max(need // len(SEARCH_QUERIES) + 10, 30)
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        for query in SEARCH_QUERIES:
+            if len(new_usernames) >= need * 2:
+                break
+            print(f"  쿼리: {query}")
+            users = await search_users(client, query, count=per_query)
+            fresh = [u for u in users if u not in existing_usernames]
+            new_usernames.update(fresh)
+            print(f"  새 유저 누적: {len(new_usernames)}명")
+
+    targets = list(new_usernames)[:need]
+    print(f"\n[2/2] {len(targets)}명 신규 수집 시작...")
 
     async with httpx.AsyncClient(timeout=30) as client:
         for i, username in enumerate(targets):
-            if username in existing_usernames:
-                print(f"  [{i+1}/{len(targets)}] {username} ... 스킵 (이미 수집됨)")
-                continue
-
             print(f"  [{i+1}/{len(targets)}] {username} ...", end=" ", flush=True)
             data = await collect_user(client, username)
             if data:

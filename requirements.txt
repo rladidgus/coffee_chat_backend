@@ -11,3 +11,4 @@ faker
 pytz
 openai
 dotenv
+huggingface_hub[cli]

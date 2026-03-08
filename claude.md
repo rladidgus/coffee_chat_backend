@@ -19,51 +19,78 @@ GitHub OAuth 로그인 후 `POST /users/me/sync-github`를 통해 `tech_stack`(J
 | 항목 | 결정 | 이유 |
 | :--- | :--- | :--- |
 | AI 접근법 | Fine-tuning만 (RAG 제외) | 입력이 자기완결적 (tech_stack + repos), RAG는 과도한 복잡도 |
-| 모델 | `microsoft/Phi-3-mini-4k-instruct` | 3.8B, M1 Pro에서 ~40 토큰/초, 경량 + 고성능 |
-| 추론/학습 프레임워크 | `mlx-lm` | Apple Silicon 전용, PyTorch MPS보다 2~3배 빠름 |
+| 모델 | `phi3:mini` (Ollama) = Phi-3-mini-4k-instruct | 3.8B, 경량 + 고성능, Ollama 공식 지원 |
+| 추론 서버 | **Ollama** (Docker 서비스) | Docker 호환, OpenAI 호환 API, GGUF 포맷 지원 |
+| 파인튜닝 | **mlx-lm** (M1 로컬) → GGUF 변환 → Ollama 로드 | 학습은 M1 네이티브, 서빙은 Docker |
 | 데이터 수집 | GitHub Public API | 완전 합법, 토큰 사용 시 시간당 5,000회 무료 |
 | 레이블 생성 | GPT-4o mini | 1,000개에 $0.5~1, 생성 후 검수 |
 
-> **RAG를 쓰지 않는 이유**: RAG는 최신 정보 검색이나 대규모 문서 참조가 필요할 때 유효하다.
-> 이 프로젝트는 입력(tech_stack, repo 목록)만으로 분석이 가능하므로 파인튜닝만으로 충분하다.
-> RAG는 모델 성능이 부족하다고 느껴질 때 2단계로 추가 고려한다.
+> **mlx-lm을 추론에 쓰지 않는 이유**: mlx-lm은 Apple Silicon 네이티브 전용이라 Docker에서 동작하지 않는다.
+> Ollama는 Docker로 띄울 수 있고 OpenAI 호환 API를 제공하므로 코드 변경이 최소화된다.
+> 파인튜닝은 여전히 M1에서 mlx-lm으로 진행하고, 결과물을 GGUF로 변환해 Ollama에 로드한다.
+>
+> **RAG를 쓰지 않는 이유**: 입력(tech_stack, repo 목록)만으로 분석이 가능하므로 파인튜닝만으로 충분하다.
 
 ---
 
-## 환경 (M1 Pro 기준)
+## 환경
 
 ```text
-MacBook M1 Pro (유니파이드 메모리 16GB)
-- CPU/GPU가 메모리 공유 → 16GB 전부를 모델에 활용 가능
-- bitsandbytes 사용 불가 (Linux/CUDA 전용) → MLX 내장 양자화 사용
-- Google Colab T4 (무료) 병행 가능
+서빙 (Docker)      : Ollama 컨테이너 → OpenAI 호환 HTTP API
+파인튜닝 (M1 로컬) : mlx-lm (Apple Silicon 네이티브)
+변환               : mlx_lm.convert → GGUF → Ollama 로드
+Google Colab T4    : transformers + peft (LoRA) → GGUF 변환 대안
 ```
 
-### M1 Pro 실제 성능 (4-bit 양자화 기준)
+### M1 Pro Ollama 성능 (4-bit 양자화 기준)
 
 | 작업 | 가능 여부 | 속도 |
 | :--- | :--- | :--- |
-| Phi-3-mini (3.8B) 추론 | 가능 | ~40 토큰/초 |
-| Mistral-7B 추론 | 가능 | ~20 토큰/초 |
-| Llama 3.1 8B 추론 | 가능 | ~15 토큰/초 |
-| Phi-3-mini LoRA 파인튜닝 | 가능 | 몇 시간 |
-| Mistral-7B LoRA 파인튜닝 | 가능 (느림) | 반나절 이상 |
+| phi3:mini (3.8B) 추론 | 가능 | ~30~40 토큰/초 |
+| mistral:7b 추론 | 가능 | ~15~20 토큰/초 |
+| Phi-3-mini LoRA 파인튜닝 (mlx-lm) | M1 로컬만 가능 | 몇 시간 |
 
 ---
 
 ## 기술 스택
 
 ```text
-추론 / 파인튜닝  : mlx-lm          (Apple Silicon 전용)
-임베딩 (예비)   : sentence-transformers  (RAG 추가 시)
-데이터 관리     : datasets, huggingface_hub
-모델 허브       : HuggingFace (microsoft/Phi-3-mini-4k-instruct)
+추론 서버     : Ollama          (Docker 서비스, OpenAI 호환 API)
+파인튜닝      : mlx-lm         (M1 로컬 전용, 학습 후 GGUF 변환)
+데이터 관리   : datasets, huggingface_hub
+모델          : phi3:mini (Ollama) = microsoft/Phi-3-mini-4k-instruct
+임베딩 (예비) : sentence-transformers  (RAG 추가 시)
 ```
 
 ### 설치
 
 ```bash
-pip install mlx-lm datasets huggingface_hub openai httpx python-dotenv
+# Python 패키지
+pip install datasets huggingface_hub openai httpx python-dotenv
+
+# Ollama (Docker로 실행, docker-compose.yml에 포함)
+# 또는 로컬 설치: brew install ollama
+```
+
+### Ollama Docker 설정 (docker-compose.yml에 추가)
+
+```yaml
+ollama:
+  image: ollama/ollama
+  ports:
+    - "11434:11434"
+  volumes:
+    - ollama_data:/root/.ollama
+
+volumes:
+  ollama_data:
+```
+
+### 모델 초기화 (Ollama 컨테이너 기동 후 1회 실행)
+
+```bash
+# 기본 모델 pull
+docker exec -it <ollama_container> ollama pull phi3:mini
 ```
 
 ---
@@ -298,14 +325,20 @@ Weaknesses = absence of tech areas, not opinions.
 
 ---
 
-## LoRA 파인튜닝 (MLX, M1 Pro)
+## LoRA 파인튜닝 (M1 로컬) → GGUF 변환 → Ollama 로드
+
+### Step 1. 모델 다운로드 (M1 로컬)
 
 ```bash
-# 1. 모델 다운로드
-huggingface-cli download microsoft/Phi-3-mini-4k-instruct --local-dir ./models/phi3-mini
+# huggingface-cli가 안먹히면 아래 방법 사용
+python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='microsoft/Phi-3-mini-4k-instruct', local_dir='./models/phi3-mini')"
+```
 
-# 2. LoRA 파인튜닝 실행 (M1 Pro에서 몇 시간 소요)
-#    --data ./data 를 지정하면 data/train.jsonl, data/valid.jsonl 자동 탐색
+### Step 2. LoRA 파인튜닝 (M1 로컬, mlx-lm)
+
+```bash
+pip install mlx-lm  # M1 로컬에만 설치
+
 python -m mlx_lm.lora \
   --model ./models/phi3-mini \
   --train \
@@ -315,41 +348,85 @@ python -m mlx_lm.lora \
   --iters 1000 \
   --val-batches 10 \
   --adapter-path ./adapters/phi3-mini-developer-analyzer
+```
 
-# 3. 어댑터 병합 (배포용 단일 모델 생성)
+### Step 3. 어댑터 병합
+
+```bash
 python -m mlx_lm.fuse \
   --model ./models/phi3-mini \
   --adapter-path ./adapters/phi3-mini-developer-analyzer \
   --save-path ./models/phi3-mini-finetuned
 ```
 
+### Step 4. GGUF 변환 (llama.cpp 사용)
+
+```bash
+# llama.cpp 설치 (M1 로컬)
+brew install llama.cpp
+
+# HuggingFace 포맷 → GGUF 변환 (4-bit 양자화)
+llama-convert-hf-to-gguf ./models/phi3-mini-finetuned \
+  --outfile ./models/phi3-mini-finetuned-q4.gguf \
+  --outtype q4_K_M
+```
+
+### Step 5. Ollama에 파인튜닝 모델 로드
+
+```bash
+# Modelfile 생성
+cat > ./models/Modelfile << 'EOF'
+FROM ./phi3-mini-finetuned-q4.gguf
+PARAMETER temperature 0.3
+PARAMETER num_predict 1024
+EOF
+
+# Ollama에 등록 (Ollama가 실행 중이어야 함)
+ollama create phi3-developer-analyzer -f ./models/Modelfile
+
+# 등록 확인
+ollama list
+```
+
+> **파인튜닝 전 MVP 테스트**: Step 1~5 없이 `ollama pull phi3:mini`만으로 기본 모델 테스트 가능
+
 ---
 
 ## 추론 코드 (app/services/ai_analysis.py)
 
+Ollama의 OpenAI 호환 API를 httpx로 직접 호출한다.
+환경변수 `OLLAMA_BASE_URL` (기본값: `http://ollama:11434`) 으로 엔드포인트 설정.
+
 ```python
-from mlx_lm import load, generate
+import os
 import json
+import httpx
 
-_model = None
-_tokenizer = None
+# 파인튜닝 전: "phi3:mini" / 파인튜닝 후: "phi3-developer-analyzer"
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "phi3:mini")
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://ollama:11434")
+
+SYSTEM_PROMPT = """You are an expert developer profiler. Analyze the given GitHub profile data and return ONLY valid JSON with these fields (all values in Korean):
+{
+  "project_type": "개발자 유형 한 줄",
+  "strengths": ["강점 3가지"],
+  "weaknesses": ["약점 2~3가지"],
+  "detailed_analysis": {
+    "technical_depth": "기술 깊이 2~3문장",
+    "collaboration_style": "협업 성향 1~2문장",
+    "growth_path": "성장 방향 1~2문장"
+  },
+  "summary": "2~3문장 서술 (~개발자입니다 형식)"
+}
+No markdown, no extra text. Weaknesses = absence of tech areas."""
 
 
-def get_model():
-    global _model, _tokenizer
-    if _model is None:
-        # 파인튜닝 전: 기본 모델 / 파인튜닝 후: finetuned 모델 경로로 교체
-        _model, _tokenizer = load("microsoft/Phi-3-mini-4k-instruct")
-    return _model, _tokenizer
-
-
-def build_prompt(tech_stack: dict, repos: list[dict], all_topics: list[str] = None, activity: str = "") -> str:
+def build_prompt(tech_stack, repos, all_topics=None, activity="") -> str:
     total = sum(tech_stack.values()) or 1
     lang_pct = ", ".join(
         f"{lang}({bytes_/total*100:.0f}%)"
         for lang, bytes_ in sorted(tech_stack.items(), key=lambda x: -x[1])[:5]
     )
-    # stars 내림차순 상위 10개 레포
     top_repos = sorted(repos, key=lambda r: r.get("stars", 0), reverse=True)[:10]
     repo_lines = []
     for r in top_repos:
@@ -364,34 +441,48 @@ def build_prompt(tech_stack: dict, repos: list[dict], all_topics: list[str] = No
         repo_lines.append(line)
 
     all_topics_str = ", ".join((all_topics or [])[:15]) or "없음"
-
     return (
-        f"Stack: {lang_pct}\n"
-        f"Key Repos:\n" + "\n".join(repo_lines) + "\n"
-        f"All Topics: {all_topics_str}\n"
-        f"Activity: {activity or '정보 없음'}\n\n"
-        "위 개발자를 분석하여 project_type, strengths, weaknesses, "
-        "detailed_analysis(technical_depth/collaboration_style/growth_path), summary 필드를 포함한 JSON으로 응답해줘."
+        f"Stack: {lang_pct}\nKey Repos:\n"
+        + ("\n".join(repo_lines) if repo_lines else "- (레포 설명 없음)")
+        + f"\nAll Topics: {all_topics_str}\nActivity: {activity or '정보 없음'}"
     )
 
 
-def analyze_developer(tech_stack: dict, repos: list[dict], all_topics: list[str] = None, activity: str = "") -> dict:
-    model, tokenizer = get_model()
+def analyze_developer(tech_stack, repos, all_topics=None, activity="") -> dict:
     prompt = build_prompt(tech_stack, repos, all_topics, activity)
 
-    response = generate(model, tokenizer, prompt=prompt, max_tokens=1024, temp=0.3, verbose=False)
+    response = httpx.post(
+        f"{OLLAMA_BASE_URL}/api/chat",
+        json={
+            "model": OLLAMA_MODEL,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            "stream": False,
+            "options": {"temperature": 0.3, "num_predict": 1024},
+        },
+        timeout=120,
+    )
+    response.raise_for_status()
+    raw = response.json()["message"]["content"].strip()
+
+    # ```json ... ``` 블록 대응
+    if "```" in raw:
+        raw = raw.split("```")[1]
+        if raw.startswith("json"):
+            raw = raw[4:]
 
     try:
-        start = response.find("{")
-        end = response.rfind("}") + 1
-        return json.loads(response[start:end])
+        start = raw.find("{")
+        end = raw.rfind("}") + 1
+        return json.loads(raw[start:end])
     except Exception:
         return {
             "project_type": "분석 불가",
-            "strengths": [],
-            "weaknesses": [],
+            "strengths": [], "weaknesses": [],
             "detailed_analysis": {"technical_depth": "", "collaboration_style": "", "growth_path": ""},
-            "summary": response.strip()
+            "summary": raw.strip(),
         }
 ```
 
@@ -399,29 +490,23 @@ def analyze_developer(tech_stack: dict, repos: list[dict], all_topics: list[str]
 
 ## 정량적 지표 평가 (scripts/evaluate.py)
 
-### 학습 중 자동 측정 (mlx-lm 출력)
-
-LoRA 학습 실행 시 아래 지표가 자동 출력된다.
+### 학습 중 자동 측정 (mlx-lm 출력, M1 로컬)
 
 ```text
 Iter 100: Train loss 2.341, Val loss 2.180, Tokens/sec 412
 Iter 500: Train loss 1.102, Val loss 1.089, Tokens/sec 421
 ```
 
-- **Train loss**: 학습 데이터 손실값 (낮을수록 좋음)
-- **Val loss**: 검증 데이터 손실값 — 이 값이 올라가기 시작하면 과적합
-- **목표**: Val loss가 Train loss와 함께 수렴하는 것
+- **Val loss**가 올라가기 시작하면 과적합 → 조기 중단
 
-### 학습 후 평가 스크립트 (scripts/evaluate.py)
-
-mlx-lm은 loss 외 추가 지표를 자동 제공하지 않으므로 직접 실행해야 한다.
+### 학습 후 평가 스크립트 (Ollama 기준)
 
 ```bash
-# 베이스 모델 기준값 측정
-python scripts/evaluate.py --model microsoft/Phi-3-mini-4k-instruct
+# 베이스 모델 기준값 측정 (OLLAMA_MODEL=phi3:mini)
+python scripts/evaluate.py
 
-# 파인튜닝 후 개선폭 측정
-python scripts/evaluate.py --model ./models/phi3-mini-finetuned
+# 파인튜닝 후 개선폭 측정 (OLLAMA_MODEL=phi3-developer-analyzer)
+OLLAMA_MODEL=phi3-developer-analyzer python scripts/evaluate.py
 ```
 
 ### 측정 지표 4가지
@@ -449,23 +534,25 @@ python scripts/evaluate.py --model ./models/phi3-mini-finetuned
 ## 구현 단계 (순서)
 
 ```text
-1단계: 데이터 수집 및 레이블링  ← 현재 진행 중
-   - python scripts/collect_data.py  → data/raw_github_profiles.json
+1단계: 데이터 수집 및 레이블링  ✅ 완료
+   - python scripts/collect_data.py  → data/raw_github_profiles.json (500개)
    - python scripts/generate_labels.py → data/train.jsonl, data/valid.jsonl
-   - 목표: 학습 150개 + 검증 50개
 
-2단계: 기본 모델로 MVP 먼저 테스트
-   - 파인튜닝 전 Phi-3-mini 기본 모델로 분석 결과 품질 확인
-   - app/services/ai_analysis.py 작성
-   - POST /users/me/analyze 엔드포인트 구현 및 테스트
+2단계: Ollama 기본 모델로 MVP 테스트  ← 현재 단계
+   - docker-compose.yml에 ollama 서비스 추가
+   - docker exec ollama ollama pull phi3:mini
+   - app/services/ai_analysis.py → Ollama HTTP API 호출로 재작성
+   - POST /users/me/analyze 엔드포인트 테스트
 
-3단계: LoRA 파인튜닝
-   - M1 Pro 로컬 또는 Google Colab T4에서 학습
-   - data/train.jsonl, data/valid.jsonl 사용
-   - 파인튜닝 모델로 교체 후 품질 비교
+3단계: LoRA 파인튜닝 (M1 로컬)
+   - pip install mlx-lm (M1 로컬 only)
+   - python -m mlx_lm.lora ... → ./adapters/phi3-mini-developer-analyzer
+   - python -m mlx_lm.fuse ... → ./models/phi3-mini-finetuned
+   - GGUF 변환 → Ollama에 phi3-developer-analyzer 로 등록
+   - OLLAMA_MODEL=phi3-developer-analyzer 환경변수로 교체
 
 4단계: (선택) RAG 추가
-   - 파인튜닝 후에도 품질이 부족하다고 판단될 때만 추가
+   - 파인튜닝 후에도 품질이 부족할 때만 추가
    - sentence-transformers + FAISS로 유사 프로필 검색
 ```
 
@@ -504,7 +591,7 @@ coffee_chat_backend/
 ├── app/
 │   ├── services/
 │   │   ├── github.py               # 기존 (재활용)
-│   │   └── ai_analysis.py          # 신규: MLX 추론
+│   │   └── ai_analysis.py          # 신규: Ollama HTTP API 호출
 │   └── routers/
 │       └── users.py                # POST /users/me/analyze 추가
 ├── scripts/
@@ -516,9 +603,58 @@ coffee_chat_backend/
 │   ├── train.json / valid.json     # 검수용 JSON
 │   ├── train.jsonl                 # mlx-lm 학습 입력 ← 핵심
 │   └── valid.jsonl                 # mlx-lm 검증 입력 ← 핵심
-├── models/
-│   ├── phi3-mini/                  # 기본 모델
-│   └── phi3-mini-finetuned/        # 파인튜닝 완료 모델
-└── adapters/
-    └── phi3-mini-developer-analyzer/  # LoRA 어댑터
+├── models/                         # M1 로컬 파인튜닝 결과물 (Docker 볼륨 아님)
+│   ├── phi3-mini/                  # HuggingFace 원본 모델
+│   ├── phi3-mini-finetuned/        # mlx-lm fuse 결과
+│   ├── phi3-mini-finetuned-q4.gguf # Ollama 로드용 GGUF
+│   └── Modelfile                   # ollama create 설정
+├── adapters/
+│   └── phi3-mini-developer-analyzer/  # LoRA 어댑터
+└── docker-compose.yml              # ollama 서비스 포함
 ```
+
+### 환경변수 (.env)
+
+```env
+OLLAMA_BASE_URL=http://ollama:11434   # Docker 내부 서비스명
+OLLAMA_MODEL=phi3:mini                # 파인튜닝 후: phi3-developer-analyzer
+```
+
+# `generate_labels.py` 기능 명세서 및 요약 (PRD)
+
+## 1. 개요 (Overview)
+
+`generate_labels.py`는 수집된 GitHub 개발자 프로필 원본 데이터를 바탕으로 **OpenAI API(GPT-4o mini)를 활용하여 AI 분석 결과(Label)를 자동 생성(라벨링)하는 스크립트**입니다. 최종적으로 생성된 데이터를 향후 AI 파인튜닝(학습)에 바로 사용할 수 있도록 학습용(Train)과 검증용(Valid) 데이터셋으로 분리하여 저장하는 역할을 수행합니다.
+
+## 2. 주요 로직 및 흐름
+
+1. **데이터 로드**: 이전에 수집된 프로필 데이터(`raw_github_profiles.json`)를 읽어옵니다.
+2. **입력 텍스트 구성**: 프로필 데이터에서 깃허브 핵심 레포지토리(탑 10개), 언어 기술 스택, 기여 활동(Activity), 관련 토픽 등을 추출하여 GPT 모델이 분석할 수 있도록 텍스트로 가공(`build_input_text`)합니다.
+3. **OpenAI 기반 라벨 생성**: 프롬프트를 통해 GPT-4o mini 모델에게 아래 5가지 JSON 형태의 개발자 평가 결과를 요구합니다.
+   - **Project Type**: 개발자 유형 및 지향점
+   - **Strengths**: 저장소(Repo)와 기술 기반 강점 3가지
+   - **Weaknesses**: 부재한 영역으로 도출된 약점 2~3가지
+   - **Detailed Analysis**: 기술적 깊이, 협업 스타일(문서화, 테스트), 향후 성장 방향
+   - **Summary**: 위 항목을 자연스러운 3인칭 시점으로 통합한 요약
+4. **데이터셋 분할 처리**: 완성된 전체 결과(Label)를 8:2 비율(Train: 80%, Valid: 20%)로 무작위 분할 시켜 각각 저장합니다.
+
+## 3. 입출력 구조 (I/O)
+
+- **입력 파일 (Input)**
+  - `data/raw_github_profiles.json` (사전 수집 정보)
+- **출력 파일 (Output)**
+  - `data/labeled_all.json`: 전체 레이블 결과 (백업용)
+  - `data/train.json`, `data/valid.json`: 분할된 기본 JSON 파일
+  - `data/train.jsonl`, `data/valid.jsonl`: 오픈소스 모델(`mlx-lm` 등) 파인튜닝 양식(`<s>[INST]...[/INST]</s>`)으로 변환 처리된 학습 전용 파일
+
+## 4. 안정성 및 예외 처리 (Fault Tolerance)
+
+- **이어하기 지원**: `labeled_all.json`에 저장된 이전 작업 기록을 바탕으로 처음부터 다시 하지 않고 **중복을 스킵하며 이어하기**가 가능하게 설계되었습니다.
+- **주기적 중간 저장**: 20개의 프로필을 라벨링 할 때마다 결괏값을 중간 저장하여 스크립트가 멈추더라도 데이터 유실을 방지합니다.
+- **Rate Limit (API 호촐 제한) 방지**: OpenAI API의 호출 제한을 피하기 위해 재시도 지연(2초) 및 호출 지연(`time.sleep(0.3)`) 로직이 내장되어 있습니다.
+
+## 5. 실행을 위한 요구사항
+
+- **환경 변수**: `OPENAI_API_KEY` 발급 및 `.env` 파일 내 기재 필수
+- 의존성 패키지: `openai`, `python-dotenv`
+- 사전 실행 필수: `collect_data.py` (원천 데이터 확보 목적)

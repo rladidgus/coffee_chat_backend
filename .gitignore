@@ -38,3 +38,8 @@ Temporary Items
 
 # 로그 및 데이터베이스 임시 파일
 *.log
+
+# AI Models and Data (Too large for Git)
+models/
+adapters/
+data/

@@ -47,7 +47,7 @@ def create_chat_room(
     db: Session = Depends(get_db),
 ):
     """특정 유저와의 1:1 커피챗 채팅방 생성 (이미 존재하면 기존 방 반환)"""
-    if str(body.participant_id) == user_uuid:
+    if str(body.user_id) == user_uuid:
         raise HTTPException(status_code=400, detail="자기 자신과는 채팅방을 만들 수 없습니다.")
 
     # 동일 두 유저 간 기존 방이 있으면 재사용
@@ -55,8 +55,8 @@ def create_chat_room(
         db.query(ChatRoom)
         .filter(
             or_(
-                (ChatRoom.creator_id == user_uuid) & (ChatRoom.participant_id == str(body.participant_id)),
-                (ChatRoom.creator_id == str(body.participant_id)) & (ChatRoom.participant_id == user_uuid),
+                (ChatRoom.creator_id == user_uuid) & (ChatRoom.participant_id == str(body.user_id)),
+                (ChatRoom.creator_id == str(body.user_id)) & (ChatRoom.participant_id == user_uuid),
             )
         )
         .first()
@@ -64,7 +64,7 @@ def create_chat_room(
     if existing:
         return existing
 
-    room = ChatRoom(creator_id=user_uuid, participant_id=body.participant_id)
+    room = ChatRoom(creator_id=user_uuid, participant_id=body.user_id)
     db.add(room)
     db.commit()
     db.refresh(room)
@@ -92,3 +92,23 @@ def get_chat_messages(
         .all()
     )
     return messages
+
+
+@router.delete("/rooms/{room_id}", status_code=200)
+def delete_chat_room(
+    room_id: UUID,
+    user_uuid: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """채팅방 삭제 (참여자만 삭제 가능)"""
+    room = db.query(ChatRoom).filter(ChatRoom.room_id == room_id).first()
+    if not room:
+        raise HTTPException(status_code=404, detail="채팅방을 찾을 수 없습니다.")
+
+    if user_uuid not in (str(room.creator_id), str(room.participant_id)):
+        raise HTTPException(status_code=403, detail="이 채팅방을 삭제할 권한이 없습니다.")
+
+    db.delete(room)
+    db.commit()
+    
+    return {"message": "채팅방이 정상적으로 삭제되었습니다."}

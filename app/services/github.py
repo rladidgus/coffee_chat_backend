@@ -44,5 +44,46 @@ async def get_github_languages(username: str) -> tuple[dict, str | None]:
         # 3. 주 사용 언어 찾기
         tech_stack_dict = dict(tech_stack)
         main_lang = max(tech_stack_dict, key=tech_stack_dict.get) if tech_stack_dict else None
-        
+
         return tech_stack_dict, main_lang
+
+
+async def get_github_repos_for_analysis(username: str) -> tuple[list[dict], list[str], str]:
+    """AI 분석용 레포 목록, all_topics, activity를 반환합니다."""
+    from datetime import datetime, timezone
+
+    headers = {"Accept": "application/vnd.github.v3+json"}
+
+    async with httpx.AsyncClient() as client:
+        res = await client.get(
+            f"{GITHUB_API_URL}/users/{username}/repos?sort=pushed&per_page=100",
+            headers=headers,
+        )
+        if res.status_code != 200:
+            return [], [], "정보 없음"
+
+        raw_repos = [r for r in res.json() if not r.get("fork")]
+
+    repos = [
+        {
+            "name": r["name"],
+            "description": r.get("description") or "",
+            "topics": r.get("topics") or [],
+            "stars": r.get("stargazers_count", 0),
+        }
+        for r in raw_repos
+    ]
+
+    all_topics = list({t for r in repos for t in r["topics"]})
+
+    # 최근 1년 활성 레포 비율
+    now = datetime.now(timezone.utc)
+    one_year_ago = now.replace(year=now.year - 1)
+    active = sum(
+        1 for r in raw_repos
+        if r.get("pushed_at") and datetime.fromisoformat(r["pushed_at"].replace("Z", "+00:00")) >= one_year_ago
+    )
+    total = len(raw_repos) or 1
+    activity = f"최근 1년간 활성 레포 {active}개 / 전체 {total}개"
+
+    return repos, all_topics, activity

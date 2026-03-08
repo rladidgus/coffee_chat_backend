@@ -2,3 +2,15 @@
 __pycache__/
 *.pyc
 .git/
+
+# 파인튜닝, 모델, 데이터 관련 파일들 제외 (도커 이미지 용량 차지 방지)
+models/
+adapters/
+data/
+*.gguf
+
+# 가상환경 폴더 제외
+.venv/
+env/
+venv/
+coffee_chat/

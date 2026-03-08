@@ -34,6 +34,8 @@ INPUT_PATH = Path("data/raw_github_profiles.json")
 LABELED_PATH = Path("data/labeled_all.json")
 TRAIN_PATH = Path("data/train.json")
 VALID_PATH = Path("data/valid.json")
+TRAIN_JSONL_PATH = Path("data/train.jsonl")
+VALID_JSONL_PATH = Path("data/valid.jsonl")
 
 SYSTEM_PROMPT = """You are an expert developer profiler specializing in analyzing GitHub profiles.
 Analyze the given developer's GitHub data and return a JSON with exactly these fields (all values in Korean):
@@ -71,12 +73,15 @@ def build_input_text(profile: dict) -> str:
     top_repos = sorted(repos, key=lambda r: r.get("stars", 0), reverse=True)[:10]
     repo_lines = []
     for r in top_repos:
-        if not r.get("description") and not r.get("topics"):
+        if not r.get("description") and not r.get("topics") and not r.get("readme_summary"):
             continue
         topics_str = ", ".join(r["topics"]) if r.get("topics") else "없음"
-        repo_lines.append(
-            f"- {r['name']} (⭐{r.get('stars', 0)}, topics: {topics_str}): {r.get('description', '')}"
-        )
+        line = f"- {r['name']} (⭐{r.get('stars', 0)}, topics: {topics_str}): {r.get('description', '')}"
+        if r.get("readme_summary"):
+            line += f"\n  README: {r['readme_summary'][:200]}"
+        if r.get("dependencies"):
+            line += f"\n  Deps: {', '.join(r['dependencies'][:10])}"
+        repo_lines.append(line)
 
     all_topics = ", ".join(profile.get("all_topics", [])[:15]) or "없음"
     activity = profile.get("activity", "정보 없음")
@@ -187,14 +192,27 @@ def main() -> None:
     random.shuffle(shuffled)
     split = int(len(shuffled) * 0.8)
 
+    train_data = shuffled[:split]
+    valid_data = shuffled[split:]
+
     with open(TRAIN_PATH, "w") as f:
-        json.dump(shuffled[:split], f, ensure_ascii=False, indent=2)
+        json.dump(train_data, f, ensure_ascii=False, indent=2)
     with open(VALID_PATH, "w") as f:
-        json.dump(shuffled[split:], f, ensure_ascii=False, indent=2)
+        json.dump(valid_data, f, ensure_ascii=False, indent=2)
+
+    # mlx-lm용 JSONL 변환: {"text": "<s>[INST] {input}\n위 개발자를 분석해줘 [/INST] {output}</s>"}
+    def to_jsonl_line(item: dict) -> str:
+        text = f"<s>[INST] {item['input']}\n위 개발자를 분석해줘 [/INST] {item['output']}</s>"
+        return json.dumps({"text": text}, ensure_ascii=False)
+
+    with open(TRAIN_JSONL_PATH, "w") as f:
+        f.write("\n".join(to_jsonl_line(d) for d in train_data))
+    with open(VALID_JSONL_PATH, "w") as f:
+        f.write("\n".join(to_jsonl_line(d) for d in valid_data))
 
     print(f"\n완료: 총 {len(labeled)}개 레이블 생성 (스킵: {skipped}개)")
-    print(f"  train: {split}개 → {TRAIN_PATH}")
-    print(f"  valid: {len(shuffled) - split}개 → {VALID_PATH}")
+    print(f"  train: {split}개 → {TRAIN_PATH}, {TRAIN_JSONL_PATH}")
+    print(f"  valid: {len(shuffled) - split}개 → {VALID_PATH}, {VALID_JSONL_PATH}")
     print(f"  전체 백업: {LABELED_PATH}")
 
 

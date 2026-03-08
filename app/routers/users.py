@@ -7,9 +7,10 @@ from supabase import create_client, Client
 from app.db.database import SessionLocal
 from app.db.models import Profile, Follow, Review
 from app.db.schemas import ProfileResponse, ReviewCreate
-from app.services.github import get_github_user, get_github_languages
+from app.services.github import get_github_user, get_github_languages, get_github_repos_for_analysis
+from app.services.ai_analysis import analyze_developer
 from app.dependencies import get_current_user, github_security
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import pytz
 
 router = APIRouter()
@@ -85,6 +86,49 @@ async def sync_github_profile(
         "main_lang": main_lang,
         "tech_stack": tech_stack
     }
+
+@router.post("/me/analyze")
+async def analyze_my_profile(
+    user_uuid: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """GitHub 프로필을 AI로 분석하여 강점/약점/성장방향을 반환합니다. 결과는 24시간 캐싱됩니다."""
+    profile = db.query(Profile).filter(Profile.user_id == user_uuid).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="프로필이 없습니다. sync-github를 먼저 실행하세요.")
+    if not profile.github_id:
+        raise HTTPException(status_code=400, detail="GitHub 계정이 연동되어 있지 않습니다.")
+    if not profile.tech_stack:
+        raise HTTPException(status_code=400, detail="기술 스택 정보가 없습니다. sync-github를 먼저 실행하세요.")
+
+    # 24시간 캐시 확인
+    if profile.ai_summary and profile.ai_analyzed_at:
+        cache_deadline = profile.ai_analyzed_at.replace(tzinfo=timezone.utc) + timedelta(hours=24)
+        if datetime.now(timezone.utc) < cache_deadline:
+            return profile.ai_summary
+
+    # GitHub에서 레포 목록 조회
+    repos, all_topics, activity = await get_github_repos_for_analysis(profile.github_id)
+
+    # AI 분석 실행 (MLX - 동기 함수이므로 run_in_executor로 감싸서 실행)
+    import asyncio
+    from functools import partial
+    try:
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            partial(analyze_developer, profile.tech_stack, repos, all_topics, activity),
+        )
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+    # 결과 DB 캐싱
+    profile.ai_summary = result
+    profile.ai_analyzed_at = datetime.now(timezone.utc)
+    db.commit()
+
+    return result
+
 
 @router.get("/{user_id}/profile")
 def get_user_profile(
