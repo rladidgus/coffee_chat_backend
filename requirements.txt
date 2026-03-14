@@ -10,5 +10,10 @@ psycopg2-binary
 faker
 pytz
 openai
-dotenv
 huggingface_hub[cli]
+mlx-lm
+llama.cpp
+torch
+gguf
+peft
+transformers

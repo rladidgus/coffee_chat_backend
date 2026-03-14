@@ -82,16 +82,16 @@ OLLAMA_MODEL=llama3.2-developer-analyzer python scripts/evaluate.py --samples 30
 
 | 모델 | JSON 파싱 | 필드 완성 | 한국어 | 길이 적정 | 목표 달성 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `phi3-developer-analyzer` | -% | -% | -% | -% | 0/4 |
-| `llama3.2-developer-analyzer` | -% | -% | -% | -% | 0/4 |
+| `mistral-developer-analyzer` | -% | -% | -% | -% | 0/4 |
+| `llama3.1-developer-analyzer` | -% | -% | -% | -% | 0/4 |
 | **목표** | **90%** | **85%** | **90%** | **80%** | **4/4** |
 
 ### 파인튜닝 개선폭 (파인튜닝 후 - 파인튜닝 전)
 
 | 모델 쌍 | JSON 파싱 | 필드 완성 | 한국어 | 길이 적정 |
 | :--- | :---: | :---: | :---: | :---: |
-| phi3:mini → phi3-developer-analyzer | +?% | +?% | +?% | +?% |
-| llama3.2:3b → llama3.2-developer-analyzer | +?% | +?% | +?% | +?% |
+| mistral:7b → mistral-developer-analyzer | +?% | +?% | +?% | +?% |
+| llama3.1:8b → llama3.1-developer-analyzer | +?% | +?% | +?% | +?% |
 
 ---
 
@@ -151,3 +151,9 @@ OLLAMA_MODEL=llama3.2-developer-analyzer python scripts/evaluate.py --samples 30
 | 빠른 확인 | 10개 | ~3분 |
 | 표준 측정 | 30개 | ~10분 |
 | 정밀 측정 | 전체 valid.json | ~30분+ |
+
+## colab 환경에서 파인튜닝 코드
+
+```
+코랩에 작성되어 있음
+```

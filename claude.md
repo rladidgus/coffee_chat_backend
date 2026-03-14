@@ -19,7 +19,7 @@ GitHub OAuth 로그인 후 `POST /users/me/sync-github`를 통해 `tech_stack`(J
 | 항목 | 결정 | 이유 |
 | :--- | :--- | :--- |
 | AI 접근법 | Fine-tuning만 (RAG 제외) | 입력이 자기완결적 (tech_stack + repos), RAG는 과도한 복잡도 |
-| 모델 | `phi3:mini` (Ollama) = Phi-3-mini-4k-instruct | 3.8B, 경량 + 고성능, Ollama 공식 지원 |
+| 모델 | `mistral:7b` 또는 `llama3.1:8b` (Ollama) | MVP 평가 결과 4/4 목표 통과. phi3:mini·llama3.2:3b는 한국어·길이 미달로 탈락 |
 | 추론 서버 | **Ollama** (Docker 서비스) | Docker 호환, OpenAI 호환 API, GGUF 포맷 지원 |
 | 파인튜닝 | **mlx-lm** (M1 로컬) → GGUF 변환 → Ollama 로드 | 학습은 M1 네이티브, 서빙은 Docker |
 | 데이터 수집 | GitHub Public API | 완전 합법, 토큰 사용 시 시간당 5,000회 무료 |
@@ -58,7 +58,7 @@ Google Colab T4    : transformers + peft (LoRA) → GGUF 변환 대안
 추론 서버     : Ollama          (Docker 서비스, OpenAI 호환 API)
 파인튜닝      : mlx-lm         (M1 로컬 전용, 학습 후 GGUF 변환)
 데이터 관리   : datasets, huggingface_hub
-모델          : phi3:mini (Ollama) = microsoft/Phi-3-mini-4k-instruct
+모델          : mistral:7b 또는 llama3.1:8b (MVP 평가 통과 모델)
 임베딩 (예비) : sentence-transformers  (RAG 추가 시)
 ```
 
@@ -89,8 +89,9 @@ volumes:
 ### 모델 초기화 (Ollama 컨테이너 기동 후 1회 실행)
 
 ```bash
-# 기본 모델 pull
-docker exec -it <ollama_container> ollama pull phi3:mini
+# MVP 평가 통과 모델 pull (둘 중 하나 선택)
+docker exec -it <ollama_container> ollama pull mistral:7b
+docker exec -it <ollama_container> ollama pull llama3.1:8b
 ```
 
 ---
@@ -331,7 +332,15 @@ Weaknesses = absence of tech areas, not opinions.
 
 ```bash
 # huggingface-cli가 안먹히면 아래 방법 사용
-python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='microsoft/Phi-3-mini-4k-instruct', local_dir='./models/phi3-mini')"
+python -c "
+from huggingface_hub import snapshot_download
+snapshot_download(
+    repo_id='mistralai/Mistral-7B-Instruct-v0.2',
+    local_dir='./models/mistral-7b',
+    ignore_patterns=['*.bin', '*.bin.index.json']
+)
+"
+
 ```
 
 ### Step 2. LoRA 파인튜닝 (M1 로컬, mlx-lm)
@@ -339,15 +348,16 @@ python -c "from huggingface_hub import snapshot_download; snapshot_download(repo
 ```bash
 pip install mlx-lm  # M1 로컬에만 설치
 
-python -m mlx_lm.lora \
-  --model ./models/phi3-mini \
+python -m mlx_lm lora \
+  --model ./models/mistral-7b \
   --train \
   --data ./data \
   --batch-size 4 \
-  --lora-layers 8 \
+  --num-layers 8 \
   --iters 1000 \
   --val-batches 10 \
-  --adapter-path ./adapters/phi3-mini-developer-analyzer
+  --adapter-path ./adapters/mistral-developer-analyzer
+
 ```
 
 ### Step 3. 어댑터 병합
@@ -620,7 +630,7 @@ OLLAMA_BASE_URL=http://ollama:11434   # Docker 내부 서비스명
 OLLAMA_MODEL=phi3:mini                # 파인튜닝 후: phi3-developer-analyzer
 ```
 
-# `generate_labels.py` 기능 명세서 및 요약 (PRD)
+## `generate_labels.py` 기능 명세서 및 요약 (PRD)
 
 ## 1. 개요 (Overview)
 
