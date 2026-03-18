@@ -1,5 +1,6 @@
 import os
 from fastapi import APIRouter, Depends
+from fastapi.responses import RedirectResponse
 from supabase import create_client, Client
 from app.dependencies import get_current_token
 router = APIRouter()
@@ -13,7 +14,8 @@ supabase: Client = create_client(
 @router.post("/login")
 def login():
     """GitHub OAuth 로그인 접속 URL 반환"""
-    # redirect_to를 백엔드의 콜백 엔드포인트로 지정합니다.
+    # 백엔드 엔드포인트가 code를 받아 토큰을 생성한 뒤 프론트엔드로 리다이렉트해야 하므로
+    # redirect_to는 백엔드의 콜백 주소(8000)가 되어야 합니다.
     res = supabase.auth.sign_in_with_oauth({
         "provider": "github",
         "options": {
@@ -25,19 +27,18 @@ def login():
 
 @router.get("/callback")
 def oauth_callback(code: str):
-    """OAuth 콜백: 깃허브 로그인 완료 후 리다이렉트되어 토큰을 발급받습니다."""
+    """OAuth 콜백: 깃허브 로그인 완료 후 백엔드에서 토큰을 발급받고 프론트엔드로 리다이렉트합니다."""
     try:
         # 1. 반환받은 code를 사용하여 세션 생성 (토큰 발급)
         res = supabase.auth.exchange_code_for_session({"auth_code": code})
         
-        # 2. 발급된 토큰 2가지를 보기 좋게 리턴
-        return {
-            "message": "로그인 성공! 아래 토큰들을 스웨거 테스트에 사용하세요.",
-            "access_token": res.session.access_token,
-            "provider_token": res.session.provider_token,
-        }
+        # 2. 발급된 액세스 토큰과 깃허브 제공 토큰을 프론트엔드의 /feed?token=...&github_token=... 형태로 전달
+        access_token = res.session.access_token
+        provider_token = res.session.provider_token
+        return RedirectResponse(url=f"http://localhost:5173/feed?token={access_token}&github_token={provider_token}")
     except Exception as e:
-        return {"error": str(e), "message": "토큰 발급에 실패했습니다."}
+        # 에러 발생 시 프론트엔드로 에러와 함께 리다이렉트
+        return RedirectResponse(url=f"http://localhost:5173/?error={str(e)}")
 
 @router.post("/logout")
 def logout(authorization: str = Depends(get_current_token)):

@@ -12,8 +12,9 @@ pytz
 openai
 huggingface_hub[cli]
 mlx-lm
-llama.cpp
+llama-cpp-python
 torch
 gguf
 peft
 transformers
+sqlalchemy.orm

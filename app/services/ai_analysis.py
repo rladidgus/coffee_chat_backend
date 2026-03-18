@@ -78,16 +78,20 @@ def analyze_developer(
     prompt = build_prompt(tech_stack, repos, all_topics, activity)
 
     try:
+        messages = (
+            [{"role": "user", "content": prompt + "\n\n위 개발자를 분석해줘"}]
+            if OLLAMA_MODEL != "mistral:7b"
+            else [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ]
+        )
         response = httpx.post(
             f"{OLLAMA_BASE_URL}/api/chat",
             json={
                 "model": OLLAMA_MODEL,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": prompt},
-                ],
+                "messages": messages,
                 "stream": False,
-                "format": "json",
                 "options": {"temperature": 0.3, "num_predict": 1024},
             },
             timeout=None,  # 첫 모델 로딩 및 M1 도커 환경의 지연 시간을 고려하여 타임아웃 해제

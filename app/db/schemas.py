@@ -60,11 +60,19 @@ class PostUpdate(BaseModel):
     content: Optional[str] = None
     code_content: Optional[str] = None
 
+class PostAuthorResponse(BaseModel):
+    nickname: Optional[str] = None
+    github_id: Optional[str] = None
+    profile_img: Optional[str] = None
+
+    model_config = {"from_attributes": True}
+
 class PostResponse(PostBase):
     post_id: UUID
     user_id: UUID
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    author: Optional[PostAuthorResponse] = None
 
     model_config = {"from_attributes": True}
 
